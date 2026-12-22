@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const src=require('node:fs').readFileSync('Urfin.user.js','utf8');
-const {planFight:plan,bossId,permitted}=Function(src.slice(src.indexOf('const MAX_GOLD'),src.indexOf('const key='))+'return {planFight,bossId,permitted}')();
+const {planFight:plan,bossId,permitted}=Function(src.slice(src.indexOf('let MAX_GOLD'),src.indexOf('const key='))+'return {planFight,bossId,permitted}')();
 const sample=n=>[{t:0,h:n+2},{t:2000,h:n}];
 for(let i=1;i<=24;i++){
  const id=bossId('Босс '+i+' из 24');

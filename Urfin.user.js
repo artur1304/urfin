@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Урфин · автономная версия
-// @version 0.19
+// @version 0.20
 // @updateURL none
 // @downloadURL none
 // @match https://elem.mobi/urfin/*
@@ -11,12 +11,12 @@
 (()=>{
 'use strict';
 // ===== НАСТРОЙКИ — меняйте числа справа =====
-const MAX_GOLD = 20;       // Золото за одну атаку. 0 — только бесплатные
-const ECON_FROM = 7;       // До этого номера — только автобой
-const BOSS_BUDGET = 90;    // Максимум золота на босса во вкладках профиля
-const ECON_AUTO = MAX_GOLD;      // Максимум за автобой в экономном режиме
-const MIN_BOSS_SEC = 50;   // Начальная оценка длительности обычного боя
-const CHECK_SEC = 5;       // Через сколько секунд проверять смену босса
+let MAX_GOLD = 20;       // Золото за одну атаку. 0 — только бесплатные
+let ECON_FROM = 7;       // До этого номера — только автобой
+let BOSS_BUDGET = 90;    // Максимум золота на босса во вкладках профиля
+let ECON_AUTO = MAX_GOLD;      // Максимум за автобой в экономном режиме
+let MIN_BOSS_SEC = 50;   // Начальная оценка длительности обычного боя
+let CHECK_SEC = 5;       // Через сколько секунд проверять смену босса
 // ===== КОНЕЦ НАСТРОЕК =====
 if(![ECON_FROM,BOSS_BUDGET,ECON_AUTO,MAX_GOLD,MIN_BOSS_SEC,CHECK_SEC].every(Number.isSafeInteger) ||
    ECON_FROM<1 || ECON_FROM>25 || BOSS_BUDGET<0 || ECON_AUTO<0 || MAX_GOLD<0 || MIN_BOSS_SEC<0 || CHECK_SEC<1 || CHECK_SEC>2147483){
@@ -82,7 +82,32 @@ function planFight(samples,normal,auto,lag,id,spent,done,duration,checks=0){
  // Даже если времени мало, после серии остаётся попытка обычного боя.
  return best||{...single(fast?'auto':'normal'),risk:true};
 }
-const key='urfin20.v19', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+const key='urfin20.v20', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+const fields=[
+ ['За атаку',0,500],['На босса',0,999999],['Автобой в экономном режиме',0,500],
+ ['Экономный режим с босса',1,25],['Обычный бой, с',1,300],['Проверка босса, с',1,3600]
+];
+const defaults=[MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC];
+const settingsKey='urfin.settings.public';
+function validate(values){
+ if(!Array.isArray(values)||values.length!==fields.length)return 'Неверный формат настроек';
+ for(const [i,[name,min,max]] of fields.entries()){
+  if(!Number.isSafeInteger(values[i])||values[i]<min||values[i]>max)
+   return name+' · целое число от '+min+' до '+max;
+ }
+ return '';
+}
+function applySettings(values){
+ [MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC]=values;
+ ECON_AUTO=Math.min(ECON_AUTO,MAX_GOLD);
+}
+let prefs=defaults,invalidPrefs=false;
+try{
+ const raw=localStorage.getItem(settingsKey);
+ if(raw!==null)prefs=JSON.parse(raw);
+ if(validate(prefs))throw Error();
+ applySettings(prefs);
+}catch{invalidPrefs=true;prefs=defaults}
 let dealAt=0, waitSince=0;
 let s=read(), busy=false, job, deadline, lastCard='', lastClick=0;
 const save=()=>sessionStorage.setItem(key,JSON.stringify(s));
@@ -122,22 +147,41 @@ footer button{height:36px;flex:1}
 #start{color:#142007;background:var(--lime)}
 #start:disabled{color:#a7afc0;background:#20232b;cursor:default}
 kbd{border:1px solid #505561;border-radius:4px;padding:1px 4px;margin-left:5px}
+[hidden]{display:none!important}
+#settings{flex:0 0 39px;font-size:21px;color:var(--lime)}
+#editor{padding:0 15px 14px}
+#editor label{display:flex;align-items:center;justify-content:space-between;gap:8px;letter-spacing:0;font:500 13px system-ui;color:#e3e7f0;margin:7px 0}
+#editor input{color:var(--lime);background:#090c11;border:1px solid #383f49;border-radius:6px;font:600 14px monospace;width:80px;padding:6px;text-align:right}
+#editor input:focus{outline:1px solid var(--lime)}
+#editor h4{margin:14px 0 6px;font:700 11px system-ui;letter-spacing:1px;color:#aab4c4}
+#editor button{padding:9px 11px}
+#editor #save{background:var(--lime);color:#161c0b;flex:1}
+#editor #defaults{background:none;color:#bdc7d6;padding:9px 0}
+#notice{color:#ffac81;font-size:13px}
+#editor small{display:block;line-height:1.5;font:12px system-ui;color:#aeb8c7}
 </style>
 <section>
 <header title="Перетащи панель · двойной щелчок вернёт её в угол">
 <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
-<strong>УРФИН</strong><small>v0.19</small><em></em>
+<strong>УРФИН</strong><small>v0.20</small><em></em>
 <a id="github" href="https://github.com/artur1304/urfin" target="_blank" rel="noopener noreferrer" aria-label="GitHub Урфина" title="Открыть GitHub">
 <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" style="pointer-events:none"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
 <button id="fold" type="button">−</button>
 </header>
 <main>
-<div class="row"><label id="boss"></label><b><span id="spent"></span> / ${BOSS_BUDGET} <small>ЗОЛ.</small></b></div>
+<div class="row"><label id="boss"></label><b><span id="spent"></span> / <span id="budget">${BOSS_BUDGET}</span> <small>ЗОЛ.</small></b></div>
 <div class="track"><div id="bar"></div></div>
-<div class="row"><small>До ${MAX_GOLD} за атаку</small><small id="lag"></small></div>
+<div class="row"><small>До <span id="limit">${MAX_GOLD}</span> за атаку</small><small id="lag"></small></div>
 <div id="status" role="status"></div><div id="plan"></div>
 </main>
-<footer><button id="start" type="button">Пуск</button><button id="stop" type="button">Стоп <kbd>Esc</kbd></button></footer>
+<div id="editor" hidden>
+${fields.map(([name,min,max],i)=>(i===0?'<h4>ЛИМИТЫ · ЗОЛОТО</h4>':i===3?'<small>0 — без трат. Автобой ограничен ценой атаки.</small><h4>ТАКТИКА</h4>':'')+
+ '<label>'+name+'<input id="opt'+i+'" type="number" inputmode="numeric" min="'+min+'" max="'+max+'" step="1"></label>').join('')}
+<small>1 — экономия с начала, 25 — только автобой.</small>
+<button id="defaults">По умолчанию</button><div id="notice" role="alert"></div>
+<div class="row"><button id="cancel">Отмена</button><button id="save">Сохранить</button></div>
+</div>
+<footer><button id="settings" aria-label="Настройки" title="Настройки · остановить скрипт">⚙</button><button id="start" type="button">Пуск</button><button id="stop" type="button">Стоп <kbd>Esc</kbd></button></footer>
 </section>`;
 document.body.append(host);
 const ui=q=>panel.querySelector(q);
@@ -204,9 +248,51 @@ function guarded(fn){
  msg('Ошибка запуска · '+e.message);
  }
 }
+const editor=ui('#editor');
+function fill(values){
+ values.forEach((v,i)=>ui('#opt'+i).value=String(v));
+ ui('#notice').textContent='';
+}
+function edit(open){
+ editor.hidden=!open;
+ ui('footer').hidden=open;
+ fold.disabled=open;
+ if(open){
+  stop('Остановлено для настройки');
+  fill(prefs);
+  ui('em').textContent='НАСТРОЙКИ';
+ }else msg('Настройки закрыты · нажми Пуск');
+ compact();
+}
+ui('#settings').onclick=()=>edit(true);
+ui('#cancel').onclick=()=>edit(false);
+ui('#defaults').onclick=()=>fill(defaults);
+ui('#save').onclick=()=>{
+ const values=fields.map((_,i)=>{
+  const raw=ui('#opt'+i).value.trim();
+  return /^\d+$/.test(raw)?Number(raw):NaN;
+ });
+ const error=validate(values);
+ if(error){ui('#notice').textContent=error;return}
+ values[2]=Math.min(values[0],values[2]);
+ try{
+  if(values[4]!==MIN_BOSS_SEC)sessionStorage.removeItem('urfin.duration');
+  localStorage.setItem(settingsKey,JSON.stringify(values));
+ }catch{ui('#notice').textContent='Не удалось сохранить в браузере';return}
+ prefs=values;invalidPrefs=false;applySettings(values);
+ ui('#budget').textContent=String(BOSS_BUDGET);
+ ui('#limit').textContent=String(MAX_GOLD);
+ edit(false);msg('Сохранено · нажми Пуск');
+};
+addEventListener('storage',e=>{
+ if(e.key!==settingsKey&&e.key!==null)return;
+ invalidPrefs=true;
+ stop('Настройки изменены в другой вкладке · обнови страницу');
+});
 startBtn.addEventListener('click',e=>{
  e.preventDefault();e.stopPropagation();
  guarded(()=>{
+ if(invalidPrefs){msg('Проверь настройки и сохрани их');return}
  if(busy||s.on){msg('Уже запущено. Для сброса нажми Стоп');return}
  if(!armed){
  armed=true;startBtn.textContent='Подтвердить';
@@ -218,7 +304,7 @@ startBtn.addEventListener('click',e=>{
  });
 });
 ui('#stop').addEventListener('click',()=>guarded(()=>stop()));
-addEventListener('keydown',e=>{if(e.key==='Escape')stop()});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(!editor.hidden)edit(false);stop()}});
 addEventListener('pageshow',e=>{if(e.persisted)stop('Возврат по истории')});
 const clean=t=>t.replace(/\s+/g,' ').trim();
 const label=a=>clean(a.innerText);
@@ -255,6 +341,8 @@ function step(){
  if(!s.on)return stop();
  const t=Date.now();
  if(!read().on)return stop('Остановлено');
+ const saved=localStorage.getItem(settingsKey);
+ if(invalidPrefs||(saved||JSON.stringify(defaults))!==JSON.stringify(prefs))return stop('Настройки изменились · обнови страницу');
  if(document.hidden)return later('Вкладка в фоне',400);
  const links=[...document.querySelectorAll('a[href]')].filter(visible);
  const find=(path,name)=>links.find(a=>a.pathname===path&&label(a)===name);
@@ -461,5 +549,5 @@ function step(){
  if(free){s.manualAt=t;s.attempts=1;s.started=true;return click(start)}
  buy(start,cost,'напасть');
 }
-if(s.on)run();else msg('Готов · нажми Пуск');
+if(invalidPrefs)stop('Проверь настройки и сохрани их');else if(s.on)run();else msg('Готов · нажми Пуск');
 })();

@@ -5,7 +5,7 @@ const nodes={'#status':message};
 const el={style:{},offsetWidth:312,offsetHeight:220,offsetLeft:0,offsetTop:0,attachShadow(){return this},
  querySelector:q=>nodes[q]??={style:{},setAttribute(){},setPointerCapture(){},addEventListener(){}}};
 const body={append(){},innerText:'Армии Урфина разбиты! До нашествия'};
-const store={'urfin20.v19':'{"on":true,"id":"24","watch":true}','urfin.spent.24':'80'};
+const store={'urfin20.v20':'{"on":true,"id":"24","watch":true}','urfin.spent.24':'80'};
 let hpBox=null,links=[],clicks=0;
 const shared={};
 const link=(innerText,pathname)=>({innerText,pathname,origin:'mock',getClientRects:()=>[1],closest:()=>null,querySelector:()=>innerText==='Напасть'?null:true,click:()=>clicks++});
@@ -18,12 +18,12 @@ const load=()=>vm.runInNewContext(code,{innerWidth:900,innerHeight:700,ResizeObs
 load();assert.match(message.textContent,/34 м 11 с/);assert.equal(store['urfin.spent.24'],undefined);
 t+=2050000;timer.innerText='1 с';tick();assert.equal(url,undefined);
 t+=1000;timer=null;tick();assert.equal(url,'/urfin/');
-body.innerText='Босс 1 из 24';load();assert.equal(JSON.parse(store['urfin20.v19']).id,'1');
+body.innerText='Босс 1 из 24';load();assert.equal(JSON.parse(store['urfin20.v20']).id,'1');
 body.innerText='Неизвестная страница';load();assert.equal(message.textContent,'Не вижу номер босса');
 console.log('OK');
-const state=()=>JSON.parse(store['urfin20.v19']);
+const state=()=>JSON.parse(store['urfin20.v20']);
 function page(text,anchors=[],data){
- if(data)store['urfin20.v19']=JSON.stringify({on:true,...data});
+ if(data)store['urfin20.v20']=JSON.stringify({on:true,...data});
  links=anchors;body.innerText=text;load();
 }
 const seven='Босс 7 из 24 ';
@@ -74,3 +74,17 @@ page(seven,[],{id:'7'});
 assert.equal(el.style.left,'132px');assert(nodes.main.hidden);
 header.ondblclick({target:header});assert(!nodes.main.hidden);assert.equal(el.style.left,'580px');
 console.log('Panel OK');
+shared['urfin.spent.7']='40';
+nodes['#settings'].onclick();assert(!state().on);
+assert(!nodes['#editor'].hidden);
+nodes['#opt0'].value='';nodes['#save'].onclick();assert(nodes['#notice'].textContent);
+nodes['#opt0'].value='10';nodes['#opt1'].value='45';nodes['#save'].onclick();
+assert(nodes['#editor'].hidden);assert.equal(shared['urfin.spent.7'],'40');
+page(seven,[start],{id:'7'});assert(!state().pending);
+nodes['#settings'].onclick();assert.equal(nodes['#opt0'].value,'10');
+assert.equal(nodes['#opt2'].value,'10');assert.equal(nodes['#opt1'].value,'45');
+nodes['#defaults'].onclick();assert.equal(nodes['#opt0'].value,'20');
+nodes['#cancel'].onclick();nodes['#settings'].onclick();assert.equal(nodes['#opt0'].value,'10');
+nodes['#opt0'].value='0';nodes['#save'].onclick();
+page(seven,[start],{id:'7'});assert(!state().pending);
+console.log('Settings OK');
