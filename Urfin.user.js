@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Урфин · автономная версия
-// @version 0.16
+// @version 0.17
 // @updateURL none
 // @downloadURL none
 // @match https://elem.mobi/urfin/*
@@ -13,9 +13,9 @@
 // ===== НАСТРОЙКИ — меняйте числа справа =====
 const MAX_GOLD = 20;       // Золото за одну атаку. 0 — только бесплатные
 const ECON_FROM = 7;       // До этого номера — только автобой
-const BOSS_BUDGET = 90;    // Максимум золота на босса в этой вкладке
+const BOSS_BUDGET = 90;    // Максимум золота на босса во вкладках профиля
 const ECON_AUTO = 10;      // Максимум за автобой в экономном режиме
-const MIN_BOSS_SEC = 50;   // Минимум оставшихся секунд для обычного боя
+const MIN_BOSS_SEC = 50;   // Начальная оценка длительности обычного боя
 const CHECK_SEC = 5;       // Через сколько секунд проверять смену босса
 // ===== КОНЕЦ НАСТРОЕК =====
 if(![ECON_FROM,BOSS_BUDGET,ECON_AUTO,MAX_GOLD,MIN_BOSS_SEC,CHECK_SEC].every(Number.isSafeInteger) ||
@@ -33,32 +33,59 @@ function permitted(id,verb,cost,spent){
  return verb==='пройти' ? (+id<ECON_FROM||cost<=ECON_AUTO) :
         verb==='напасть' && +id>=ECON_FROM;
 }
-function planFight(samples,normal,auto,lag,id,spent){
- const fallback=permitted(id,'пройти',auto,spent)?'auto':'wait';
- const result=(mode,count=0)=>({mode,count});
- if(+id<ECON_FROM)return result(fallback);
- if(!(normal===0||permitted(id,'напасть',normal,spent)))return result('wait');
- if(fallback==='auto'&&auto<=normal)return result('auto');
- const last=samples.at(-1);
- if(!last||!(last.h>0))return result('wait');
- // Учитываем ускорение потери HP, в том числе после своего удара.
+// Номер атаки начинается с единицы. Таблица нужна только для прогноза.
+function tariff(n){
+ return n===1?[0,10]:n<=3?[5,10]:n<=6?[10,20]:n<=10?[20,40]:
+        n<=15?[50,100]:n<=25?[100,150]:n<=45?[100,300]:[100,500];
+}
+function planFight(samples,normal,auto,lag,id,spent,done,duration){
+ const fast=permitted(id,'пройти',auto,spent);
+ const manual=+id>=ECON_FROM&&(normal===0||permitted(id,'напасть',normal,spent));
+ const mode=manual?'normal':fast?'auto':'wait';
+ if(!manual&&!fast)return {mode,count:0};
  let left=Infinity;
+ const last=samples.at(-1);
  for(const x of samples){
   const dt=(last.t-x.t)/1000;
-  if(dt>=1 && x.h>last.h)left=Math.min(left,last.h*dt/(x.h-last.h));
+  if(dt>=1&&x.h>last.h)left=Math.min(left,last.h*dt/(x.h-last.h));
  }
- if(!Number.isFinite(left))return result('measure');
- const count=Math.floor(Math.max(0,left-lag)/(Math.max(1,MIN_BOSS_SEC)+lag));
- return result(count>0?'normal':fallback,count);
+ // При неизвестной нумерации прогнозируем только текущее действие.
+ const horizon=Number.isSafeInteger(done)&&done>=0?50:1;
+ const normalTime=Math.max(1,duration||MIN_BOSS_SEC)+lag;
+ const autoTime=1+3*lag;
+ let best={mode,count:1,cost:manual?normal:auto};
+ let states=[{cost:0,quick:0}];
+ for(let i=0;i<horizon&&states.length;i++){
+  const prices=i?tariff(done+i+1):[normal,auto];
+  const next=new Map();
+  for(const prev of states){
+   for(const q of [0,1]){
+    const price=prices[q];
+    if(!q&&+id<ECON_FROM)continue;
+    if(!(price===0&&!q)&&!permitted(id,q?'пройти':'напасть',price,spent+prev.cost))continue;
+    const quick=prev.quick+q, count=i+1, cost=prev.cost+price;
+    if((count-quick)*normalTime+quick*autoTime+lag>left)continue;
+    const first=prev.mode||(q?'auto':'normal');
+    const old=next.get(quick);
+    if(old&&old.cost<=cost)continue;
+    const candidate={mode:first,count,cost,quick};
+    next.set(quick,candidate);
+    if(count>best.count||count===best.count&&cost<best.cost)best=candidate;
+   }
+  }
+  states=[...next.values()];
+  // Если обычный бой не укладывается, сначала используем доступный автобой.
+  if(i===0&&fast&&normalTime+lag>left)best={mode:'auto',count:1,cost:auto};
+ }
+ return best;
 }
-
-const key='urfin20.v16', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+const key='urfin20.v17', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
 let dealAt=0, waitSince=0;
 let s=read(), busy=false, job, deadline, lastCard='', lastClick=0;
 const save=()=>sessionStorage.setItem(key,JSON.stringify(s));
 const panel=document.createElement('aside');
 panel.style.cssText='position:fixed;right:6px;bottom:6px;z-index:2147483647;background:#102033;color:white;padding:12px;border-radius:12px;font:14px/1.6 system-ui;width:220px';
-panel.innerHTML='<b>Урфин 0.16 · до '+MAX_GOLD+' за атаку</b><div></div><small></small><br><button type="button">Пуск</button> <button type="button">Стоп · Esc</button>';
+panel.innerHTML='<b>Урфин 0.17 · до '+MAX_GOLD+' за атаку</b><div></div><small></small><br><button type="button">Пуск</button> <button type="button">Стоп · Esc</button>';
 document.body.append(panel);
 const forecast=document.createElement('div');
 panel.insertBefore(forecast,panel.querySelector('small'));
@@ -86,7 +113,7 @@ startBtn.addEventListener('click',e=>{
  if(busy||s.on){msg('Уже запущено. Для сброса нажми Стоп');return}
  if(!armed){
  armed=true;startBtn.textContent='Подтвердить';
- msg('До '+MAX_GOLD+' золота за атаку. До '+BOSS_BUDGET+' на босса в этой вкладке. Продолжит и в следующих нашествиях с новым бюджетом. Стоп — Esc.');
+ msg('До '+MAX_GOLD+' золота за атаку. До '+BOSS_BUDGET+' на босса во вкладках профиля. Продолжит и в следующих нашествиях с новым бюджетом. Стоп — Esc.');
  job=setTimeout(()=>{reset();msg('Запуск отменён')},20000);return;
  }
  clearTimeout(job);reset();msg('Проверяю страницу…');
@@ -120,7 +147,12 @@ function hp(t){
  const m=t.match(/([\d.,]+)\s*([KMG]?)\s+из\s+[\d.,]+\s*[KMG]?/i);
  return m?Number(m[1].replace(',','.'))*10**(3*' KMG'.indexOf(m[2].toUpperCase()||' ')):0;
 }
-function run(){guarded(step)}
+function run(){
+ if(!s.on)return;
+ // Проверку и резервирование бюджета во всех вкладках выполняем по очереди.
+ navigator.locks.request('urfin.budget',()=>guarded(step))
+  .catch(()=>stop('Нет доступа к общему бюджету'));
+}
 function step(){
  if(busy)return;
  if(!s.on)return stop();
@@ -142,7 +174,10 @@ function step(){
    if(!ended)return stop('Проверь окончание нашествия');
    s={on:true,between:true,retries:0};save();
    forecast.textContent='';deadline=undefined;
-   for(let n=1;n<=24;n++)sessionStorage.removeItem('urfin.spent.'+n);
+   for(let n=1;n<=24;n++){
+    localStorage.removeItem('urfin.spent.'+n);
+    sessionStorage.removeItem('urfin.spent.'+n);
+   }
   }
   const str=invasion?label(invasion):'';
   const seconds=bossSeconds(str);
@@ -151,7 +186,7 @@ function step(){
    return later('До нашествия · '+(str||Math.ceil((deadline-t)/1000)+' с'),Math.min(1000,deadline-t));
   }
   if(deadline===undefined&&str)return stop('Неясный таймер нашествия · '+str.slice(0,40));
-  if(s.retries>=3)return stop('Нашествие завершено · старт пока не виден');
+
   if((s.retries||deadline===undefined)&&!s.retryAt){
    s.retryAt=t+CHECK_SEC*1000;save();
   }
@@ -161,10 +196,13 @@ function step(){
  }
  if(s.between){s={on:true};deadline=undefined;save()}
  const ledger='urfin.spent.'+id;
- const spent=Number(sessionStorage.getItem(ledger)||0);
+ const spent=Math.max(Number(localStorage.getItem(ledger)||0),Number(sessionStorage.getItem(ledger)||0));
+ if(id&&sessionStorage.getItem(ledger)!==null){
+  localStorage.setItem(ledger,String(spent));sessionStorage.removeItem(ledger);
+ }
  if(id&&s.id&&id!==s.id){
-  if(s.pending||Number(id)!==Number(s.id)+1)return stop('Проверь смену босса');
-  sessionStorage.removeItem('urfin.spent.'+s.id);
+  if(s.pending||Number(id)<=Number(s.id))return stop('Проверь смену босса');
+
   s={on:true,id};deadline=undefined;save();
  }
  if(id)s.id=id;
@@ -186,8 +224,8 @@ function step(){
   deadline??=t+sec*1000;
   if(sec&&t<deadline)return later('Ожидание · '+str,Math.min(200,deadline-t));
   const a=find('/urfin/','Обновить');
-  if(!a||s.refreshed)return stop('Проверь обновление');
-  s.refreshed=true;return click(a);
+  if(!a||(s.refreshed||0)>=3)return stop('Проверь обновление');
+  s.refreshed=(s.refreshed||0)+1;return click(a);
  }
  if(s.pending){
   const p=s.pending;
@@ -212,12 +250,26 @@ function step(){
   }else if(!/^\/urfin\/start\/(?:[\w-]+\/)?confirmed\/$/.test(path))
    return stop('Обычный бой · другая ссылка «Да!»');
   // Резервируем до перехода, даже если ответ сервера потеряется.
-  sessionStorage.setItem(ledger,String(spent+p.cost));
+  localStorage.setItem(ledger,String(spent+p.cost));
+  if(p.verb==='напасть')s.manualAt=p.time;
+  s.attempts=(s.attempts||0)+1;
   delete s.pending;return click(yes[0]);
  }
  if(links.some(a=>label(a)==='Да!'))return stop('Чужое подтверждение');
  const next=find('/urfin/','Далее');
- if(next&&s.started){return click(next)}
+ if(next&&s.started){
+  if(s.returning)return stop('Повторная страница результата боя');
+  s.returning=true;
+  if(s.manualAt){
+   const elapsed=(t-s.manualAt)/1000;
+   if(elapsed>=1&&elapsed<=300){
+    const old=Number(sessionStorage.getItem('urfin.duration'));
+    sessionStorage.setItem('urfin.duration',String(old?0.6*old+0.4*elapsed:elapsed));
+   }
+   delete s.manualAt;
+  }
+  return click(next);
+ }
  if(document.querySelector('.fp_enemy')){
   const card=links.find(a=>a.matches('a.card:not(.chide2)')&&a.querySelector('.pix, .vipix')&&/^\/urfin\/battle\/attack[012]\/[\w-]+\/$/.test(a.pathname));
   if(!card){
@@ -247,7 +299,7 @@ function step(){
  if(!id)return stop('Не вижу номер босса');
  function watchBoss(){
   s.watch=true;save();
-  msg('Жду следующего босса · проверка через '+CHECK_SEC+' с');
+  msg('Проверю доступные атаки через '+CHECK_SEC+' с');
   clearTimeout(job);
   job=setTimeout(()=>guarded(()=>{
    if(!read().on)return stop('Ожидание завершено');
@@ -255,7 +307,8 @@ function step(){
    location.assign('/urfin/');
   }),CHECK_SEC*1000);
  }
- if(s.watch)return watchBoss();
+ delete s.watch;delete s.returning;delete s.refreshed;
+ delete s.started;delete s.manualAt;save();
  const box=document.querySelector('.rmsg .ml70.small.c_da');
  const h=box&&hp(label(box));
  if(h>0){
@@ -273,32 +326,26 @@ function step(){
  }
  const start=links.find(a=>a.pathname==='/urfin/start/'&&/^Напасть(?: сразу за|$)/.test(label(a)));
  const c=auto?price(auto,/^Пройти сразу за\s*(\d+)$/):NaN;
- if(auto&&!Number.isFinite(c))return stop('Не вижу цену автобоя');
+ if(auto&&!Number.isFinite(c)&&+id<ECON_FROM)return stop('Не вижу цену автобоя');
  const free=start&&label(start)==='Напасть'&&!start.querySelector('img');
  const cost=free?0:start?price(start,/^Напасть сразу за\s*(\d+)$/):NaN;
  const lag=nav?Math.max(0,(nav.responseStart-nav.requestStart)/1000):0;
- const plan=planFight(h>0?s.samples:[],cost,c,lag,id,spent);
+ const previous=body.match(/Вы нападали\s+(\d+)\s+раз/i);
+ const done=previous?Number(previous[1]):free?0:s.attempts;
+ if(previous||free)s.attempts=done;
+ const duration=Number(sessionStorage.getItem('urfin.duration'))||MIN_BOSS_SEC;
+ const plan=planFight(h>0?s.samples:[],cost,c,lag,id,spent,done,duration);
  delete s.plan;forecast.textContent='';
- if(plan.mode==='measure'&&(s.checks||0)<2){
-  s.checks=(s.checks||0)+1;save();
-  msg('HP '+h+' · через 2 с замер '+(s.checks+1)+' из 3');
-  clearTimeout(job);
-  job=setTimeout(()=>guarded(()=>{
-   if(!read().on||document.hidden)return stop('Замер отменён');
-   location.assign('/urfin/');
-  }),2000);
-  return;
- }
- s.checks=0;
+ const estimate=plan.count?' · план ≈ '+plan.count+' за '+plan.cost+' зол.':'';
  if(plan.mode!=='normal'){
   if(plan.mode==='auto'){
-   s.plan='№'+id+' · автобой '+c+' · с этой атакой '+(spent+c)+'/'+BOSS_BUDGET;
+   s.plan='№'+id+' · автобой '+c+' · с этой атакой '+(spent+c)+'/'+BOSS_BUDGET+estimate;
    return buy(auto,c,'пройти');
   }
   return watchBoss();
  }
- s.plan='№'+id+' · по времени ≈ '+plan.count+' · обычный бой '+cost+' · с этой атакой '+(spent+cost)+'/'+BOSS_BUDGET;
- if(free){s.started=true;return click(start)}
+ s.plan='№'+id+' · обычный бой '+cost+' · с этой атакой '+(spent+cost)+'/'+BOSS_BUDGET+estimate;
+ if(free){s.manualAt=t;s.attempts=1;s.started=true;return click(start)}
  buy(start,cost,'напасть');
 }
 if(s.on)run();else msg('Готов · нажми Пуск');
