@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Урфин · автономная версия
-// @version 0.15
+// @version 0.16
 // @updateURL none
 // @downloadURL none
 // @match https://elem.mobi/urfin/*
@@ -52,13 +52,13 @@ function planFight(samples,normal,auto,lag,id,spent){
  return result(count>0?'normal':fallback,count);
 }
 
-const key='urfin20.v15', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+const key='urfin20.v16', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
 let dealAt=0, waitSince=0;
 let s=read(), busy=false, job, deadline, lastCard='', lastClick=0;
 const save=()=>sessionStorage.setItem(key,JSON.stringify(s));
 const panel=document.createElement('aside');
 panel.style.cssText='position:fixed;right:6px;bottom:6px;z-index:2147483647;background:#102033;color:white;padding:12px;border-radius:12px;font:14px/1.6 system-ui;width:220px';
-panel.innerHTML='<b>Урфин 0.15 · до '+MAX_GOLD+' за атаку</b><div></div><small></small><br><button type="button">Пуск</button> <button type="button">Стоп · Esc</button>';
+panel.innerHTML='<b>Урфин 0.16 · до '+MAX_GOLD+' за атаку</b><div></div><small></small><br><button type="button">Пуск</button> <button type="button">Стоп · Esc</button>';
 document.body.append(panel);
 const forecast=document.createElement('div');
 panel.insertBefore(forecast,panel.querySelector('small'));
@@ -86,7 +86,7 @@ startBtn.addEventListener('click',e=>{
  if(busy||s.on){msg('Уже запущено. Для сброса нажми Стоп');return}
  if(!armed){
  armed=true;startBtn.textContent='Подтвердить';
- msg('До '+MAX_GOLD+' золота за атаку. До '+BOSS_BUDGET+' на босса в этой вкладке. Без ограничения времени, включая следующих боссов. Стоп — Esc.');
+ msg('До '+MAX_GOLD+' золота за атаку. До '+BOSS_BUDGET+' на босса в этой вкладке. Продолжит и в следующих нашествиях с новым бюджетом. Стоп — Esc.');
  job=setTimeout(()=>{reset();msg('Запуск отменён')},20000);return;
  }
  clearTimeout(job);reset();msg('Проверяю страницу…');
@@ -134,6 +134,32 @@ function step(){
   .filter(a=>a.getClientRects().length).map(a=>bossId(label(a))).filter(Boolean));
  if(ids.size>1)return stop('Несколько номеров босса');
  const id=[...ids][0]||bossId(body);
+ const invasion=document.querySelector('#time_till_next_invasion');
+ const ended=/Армии Урфина разбиты/i.test(body);
+ if(!id&&(ended||invasion?.getClientRects().length||s.between&&!document.querySelector('#time_till_boss_gen'))){
+  if(s.pending||links.some(a=>label(a)==='Да!'))return stop('Нашествие завершено · проверь подтверждение');
+  if(!s.between){
+   if(!ended)return stop('Проверь окончание нашествия');
+   s={on:true,between:true,retries:0};save();
+   forecast.textContent='';deadline=undefined;
+   for(let n=1;n<=24;n++)sessionStorage.removeItem('urfin.spent.'+n);
+  }
+  const str=invasion?label(invasion):'';
+  const seconds=bossSeconds(str);
+  if(seconds!==null)deadline??=t+seconds*1000;
+  if(seconds!==0&&deadline>t){
+   return later('До нашествия · '+(str||Math.ceil((deadline-t)/1000)+' с'),Math.min(1000,deadline-t));
+  }
+  if(deadline===undefined&&str)return stop('Неясный таймер нашествия · '+str.slice(0,40));
+  if(s.retries>=3)return stop('Нашествие завершено · старт пока не виден');
+  if((s.retries||deadline===undefined)&&!s.retryAt){
+   s.retryAt=t+CHECK_SEC*1000;save();
+  }
+  if(s.retryAt>t)return later('Жду начала нашествия',s.retryAt-t);
+  delete s.retryAt;s.retries++;save();
+  return location.assign('/urfin/');
+ }
+ if(s.between){s={on:true};deadline=undefined;save()}
  const ledger='urfin.spent.'+id;
  const spent=Number(sessionStorage.getItem(ledger)||0);
  if(id&&s.id&&id!==s.id){
