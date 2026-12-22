@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Урфин · автономная версия
-// @version 0.17
+// @version 0.18
 // @updateURL none
 // @downloadURL none
 // @match https://elem.mobi/urfin/*
@@ -14,7 +14,7 @@
 const MAX_GOLD = 20;       // Золото за одну атаку. 0 — только бесплатные
 const ECON_FROM = 7;       // До этого номера — только автобой
 const BOSS_BUDGET = 90;    // Максимум золота на босса во вкладках профиля
-const ECON_AUTO = 10;      // Максимум за автобой в экономном режиме
+const ECON_AUTO = MAX_GOLD;      // Максимум за автобой в экономном режиме
 const MIN_BOSS_SEC = 50;   // Начальная оценка длительности обычного боя
 const CHECK_SEC = 5;       // Через сколько секунд проверять смену босса
 // ===== КОНЕЦ НАСТРОЕК =====
@@ -38,54 +38,57 @@ function tariff(n){
  return n===1?[0,10]:n<=3?[5,10]:n<=6?[10,20]:n<=10?[20,40]:
         n<=15?[50,100]:n<=25?[100,150]:n<=45?[100,300]:[100,500];
 }
-function planFight(samples,normal,auto,lag,id,spent,done,duration){
- const fast=permitted(id,'пройти',auto,spent);
- const manual=+id>=ECON_FROM&&(normal===0||permitted(id,'напасть',normal,spent));
- const mode=manual?'normal':fast?'auto':'wait';
- if(!manual&&!fast)return {mode,count:0};
- let left=Infinity;
+function lifeEstimate(samples){
  const last=samples.at(-1);
+ if(!last||last.h<=0)return null;
+ let rate=0;
  for(const x of samples){
   const dt=(last.t-x.t)/1000;
-  if(dt>=1&&x.h>last.h)left=Math.min(left,last.h*dt/(x.h-last.h));
+  if(dt>=1)rate=Math.max(rate,(x.h-last.h)/dt);
  }
- // При неизвестной нумерации прогнозируем только текущее действие.
+ return rate>0?{rate,left:last.h/rate}:null;
+}
+function planFight(samples,normal,auto,lag,id,spent,done,duration,checks=0){
+ const fast=permitted(id,'пройти',auto,spent);
+ const manual=+id>=ECON_FROM&&(normal===0||permitted(id,'напасть',normal,spent));
+ if(!manual&&!fast)return {mode:'wait',count:0};
+ const life=lifeEstimate(samples);
+ // Замеры нужны только тогда, когда они могут изменить выбор режима.
+ if(manual&&fast&&!life&&checks<2)return {mode:'measure',count:0};
+ const fallback=manual&&(!fast||!life||normal<=auto)?'normal':'auto';
+ const single=mode=>({mode,count:1,quick:Number(mode==='auto'),cost:mode==='auto'?auto:normal,life});
+ if(!life&&+id>=ECON_FROM)return single(fallback);
  const horizon=Number.isSafeInteger(done)&&done>=0?50:1;
  const normalTime=Math.max(1,duration||MIN_BOSS_SEC)+lag;
  const autoTime=1+3*lag;
- let best={mode,count:1,cost:manual?normal:auto};
- let states=[{cost:0,quick:0}];
- for(let i=0;i<horizon&&states.length;i++){
-  const prices=i?tariff(done+i+1):[normal,auto];
-  const next=new Map();
-  for(const prev of states){
-   for(const q of [0,1]){
-    const price=prices[q];
-    if(!q&&+id<ECON_FROM)continue;
-    if(!(price===0&&!q)&&!permitted(id,q?'пройти':'напасть',price,spent+prev.cost))continue;
-    const quick=prev.quick+q, count=i+1, cost=prev.cost+price;
-    if((count-quick)*normalTime+quick*autoTime+lag>left)continue;
-    const first=prev.mode||(q?'auto':'normal');
-    const old=next.get(quick);
-    if(old&&old.cost<=cost)continue;
-    const candidate={mode:first,count,cost,quick};
-    next.set(quick,candidate);
-    if(count>best.count||count===best.count&&cost<best.cost)best=candidate;
-   }
+ const available=life?Math.max(0,life.left-lag):Infinity;
+ let best=null;
+ // Перебираем длину начальной серии автобоёв, затем только обычные бои.
+ for(let prefix=0;prefix<=horizon;prefix++){
+  if(prefix&&!fast)break;
+  let cost=0;
+  for(let i=0;i<horizon;i++){
+   const q=i<prefix;
+   if(!q&&+id<ECON_FROM)break;
+   const price=(i?tariff(done+i+1):[normal,auto])[Number(q)];
+   if(!(price===0&&!q)&&!permitted(id,q?'пройти':'напасть',price,spent+cost))break;
+   const count=i+1, quick=Math.min(prefix,count);
+   if((count-quick)*normalTime+quick*autoTime>available)break;
+   cost+=price;
+   if(!best||count>best.count||count===best.count&&cost<best.cost)
+    best={mode:quick?'auto':'normal',count,cost,quick,life};
   }
-  states=[...next.values()];
-  // Если обычный бой не укладывается, сначала используем доступный автобой.
-  if(i===0&&fast&&normalTime+lag>left)best={mode:'auto',count:1,cost:auto};
  }
- return best;
+ // Даже если времени мало, после серии остаётся попытка обычного боя.
+ return best||{...single(fast?'auto':'normal'),risk:true};
 }
-const key='urfin20.v17', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+const key='urfin20.v18', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
 let dealAt=0, waitSince=0;
 let s=read(), busy=false, job, deadline, lastCard='', lastClick=0;
 const save=()=>sessionStorage.setItem(key,JSON.stringify(s));
 const panel=document.createElement('aside');
 panel.style.cssText='position:fixed;right:6px;bottom:6px;z-index:2147483647;background:#102033;color:white;padding:12px;border-radius:12px;font:14px/1.6 system-ui;width:220px';
-panel.innerHTML='<b>Урфин 0.17 · до '+MAX_GOLD+' за атаку</b><div></div><small></small><br><button type="button">Пуск</button> <button type="button">Стоп · Esc</button>';
+panel.innerHTML='<b>Урфин 0.18 · до '+MAX_GOLD+' за атаку</b><div></div><small></small><br><button type="button">Пуск</button> <button type="button">Стоп · Esc</button>';
 document.body.append(panel);
 const forecast=document.createElement('div');
 panel.insertBefore(forecast,panel.querySelector('small'));
@@ -314,7 +317,7 @@ function step(){
  if(h>0){
   if(!s.samples||h>s.samples.at(-1)?.h)s.samples=[];
   s.samples.push({t,h});s.samples=s.samples.filter(x=>t-x.t<60000);save();
- }
+ }else delete s.samples;
  const auto=links.find(a=>/^\/urfin\/auto\/[\w-]+\/$/.test(a.pathname)&&label(a).startsWith('Пройти сразу за'));
  function price(a,re){
   const m=label(a).match(re);
@@ -334,9 +337,25 @@ function step(){
  const done=previous?Number(previous[1]):free?0:s.attempts;
  if(previous||free)s.attempts=done;
  const duration=Number(sessionStorage.getItem('urfin.duration'))||MIN_BOSS_SEC;
- const plan=planFight(h>0?s.samples:[],cost,c,lag,id,spent,done,duration);
+ const plan=planFight(h>0?s.samples:[],cost,c,lag,id,spent,done,duration,s.checks||0);
  delete s.plan;forecast.textContent='';
- const estimate=plan.count?' · план ≈ '+plan.count+' за '+plan.cost+' зол.':'';
+ if(plan.mode==='measure'){
+  s.checks=(s.checks||0)+1;save();
+  msg('№'+id+' · HP '+(h||'не видно')+' · замер '+(s.checks+1)+' через 2 с');
+  clearTimeout(job);
+  job=setTimeout(()=>guarded(()=>{
+   if(!read().on)return stop();
+   if(document.hidden){delete s.checks;save();return later('Вкладка в фоне',500)}
+   location.assign('/urfin/');
+  }),2000);
+  return;
+ }
+ delete s.checks;
+ const life=plan.life;
+ const timing=life?'HP '+h+' · −'+Math.round(life.rate)+'/с · осталось ≈ '+Math.ceil(life.left)+' с':
+  +id<ECON_FROM?'Только автобой':'Нет прогноза HP';
+ const estimate=' · '+timing+' · бой ≈ '+Math.round(duration)+' с'+
+  (plan.risk?' · риск не успеть':' · план '+plan.quick+' авто + '+(plan.count-plan.quick)+' обычн. за '+plan.cost+' зол.');
  if(plan.mode!=='normal'){
   if(plan.mode==='auto'){
    s.plan='№'+id+' · автобой '+c+' · с этой атакой '+(spent+c)+'/'+BOSS_BUDGET+estimate;
