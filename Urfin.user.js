@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Урфин · автономная версия
-// @version 0.18
+// @version 0.19
 // @updateURL none
 // @downloadURL none
 // @match https://elem.mobi/urfin/*
@@ -82,26 +82,120 @@ function planFight(samples,normal,auto,lag,id,spent,done,duration,checks=0){
  // Даже если времени мало, после серии остаётся попытка обычного боя.
  return best||{...single(fast?'auto':'normal'),risk:true};
 }
-const key='urfin20.v18', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+const key='urfin20.v19', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
 let dealAt=0, waitSince=0;
 let s=read(), busy=false, job, deadline, lastCard='', lastClick=0;
 const save=()=>sessionStorage.setItem(key,JSON.stringify(s));
-const panel=document.createElement('aside');
-panel.style.cssText='position:fixed;right:6px;bottom:6px;z-index:2147483647;background:#102033;color:white;padding:12px;border-radius:12px;font:14px/1.6 system-ui;width:220px';
-panel.innerHTML='<b>Урфин 0.18 · до '+MAX_GOLD+' за атаку</b><div></div><small></small><br><button type="button">Пуск</button> <button type="button">Стоп · Esc</button>';
-document.body.append(panel);
-const forecast=document.createElement('div');
-panel.insertBefore(forecast,panel.querySelector('small'));
+const host=document.createElement('aside');
+host.style.cssText='all:initial;position:fixed;z-index:2147483647;right:12px;bottom:12px;width:min(312px,calc(100vw - 16px));';
+const panel=host.attachShadow({mode:'closed'});
+panel.innerHTML=`
+<style>
+*{box-sizing:border-box}
+section{--lime:#c1fa58;--line:#33363f;color:#eff2f7;background:#12141a;border:1px solid #40444e;border-radius:14px;box-shadow:0 15px 42px #0009;overflow:auto;max-height:calc(100vh - 16px);font:14px/1.4 system-ui;text-align:left}
+header,footer,.row{display:flex;align-items:center;gap:9px}
+header{gap:7px;background:linear-gradient(110deg,#252a32,#181a21);padding:12px 14px;border-bottom:1px solid var(--line);touch-action:none;user-select:none;cursor:grab}
+header:active{cursor:grabbing}
+svg{color:var(--lime);flex:none}
+strong{letter-spacing:1.5px;font:italic 900 18px system-ui}
+small,em,label,kbd{font:600 11px/1.4 ui-monospace,monospace;color:#a7afc0}
+em{white-space:nowrap;font-size:10px;margin-left:auto;color:var(--lime);letter-spacing:.5px}
+button{border:0;border-radius:8px;font:700 13px system-ui;color:#eef0f5;background:#292d36;cursor:pointer}
+button:hover{filter:brightness(1.16)}button:focus-visible{outline:2px solid white}
+#github{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#292d36}
+#github svg{color:#d7dfed}
+#github:hover svg{color:var(--lime)}
+@media(max-width:320px){header{gap:5px;padding:10px 8px}header small{display:none}}
+#fold{width:26px;height:26px;font-size:18px}
+main{padding:14px 15px 0}
+.row{justify-content:space-between}
+label{letter-spacing:1px}
+b{font-size:16px;font-variant-numeric:tabular-nums}
+#spent{color:var(--lime)}
+.track{background:#30333c;height:5px;border-radius:6px;margin:9px 0}
+#bar{height:100%;background:var(--lime);border-radius:6px}
+#status{margin-top:14px;border-left:3px solid var(--lime);padding:9px 10px;background:#20232b;border-radius:2px 7px 7px 2px;overflow-wrap:anywhere}
+#plan{font-size:12px;color:#bec6d4;line-height:1.55}
+#plan:not(:empty){margin-top:9px}
+footer{padding:14px 15px}
+footer button{height:36px;flex:1}
+#start{color:#142007;background:var(--lime)}
+#start:disabled{color:#a7afc0;background:#20232b;cursor:default}
+kbd{border:1px solid #505561;border-radius:4px;padding:1px 4px;margin-left:5px}
+</style>
+<section>
+<header title="Перетащи панель · двойной щелчок вернёт её в угол">
+<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+<strong>УРФИН</strong><small>v0.19</small><em></em>
+<a id="github" href="https://github.com/artur1304/urfin" target="_blank" rel="noopener noreferrer" aria-label="GitHub Урфина" title="Открыть GitHub">
+<svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" style="pointer-events:none"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
+<button id="fold" type="button">−</button>
+</header>
+<main>
+<div class="row"><label id="boss"></label><b><span id="spent"></span> / ${BOSS_BUDGET} <small>ЗОЛ.</small></b></div>
+<div class="track"><div id="bar"></div></div>
+<div class="row"><small>До ${MAX_GOLD} за атаку</small><small id="lag"></small></div>
+<div id="status" role="status"></div><div id="plan"></div>
+</main>
+<footer><button id="start" type="button">Пуск</button><button id="stop" type="button">Стоп <kbd>Esc</kbd></button></footer>
+</section>`;
+document.body.append(host);
+const ui=q=>panel.querySelector(q);
+const header=ui('header'),fold=ui('#fold'),startBtn=ui('#start'),forecast=ui('#plan');
+const posKey='urfin.panel', nav=performance.getEntriesByType('navigation')[0];
+if(nav)ui('#lag').textContent='TTFB '+Math.round(nav.responseStart-nav.requestStart)+' мс';
+let pos={},drag=null,armed=false;
+try{pos=JSON.parse(localStorage.getItem(posKey))||{}}catch{}
+function remember(){try{localStorage.setItem(posKey,JSON.stringify(pos))}catch{}}
+function place(){
+ const x=Math.max(0,innerWidth-host.offsetWidth-16),y=Math.max(0,innerHeight-host.offsetHeight-16);
+ host.style.left=8+Math.min(x,Math.max(0,Number.isFinite(pos.x)?pos.x*x:x))+'px';
+ host.style.top=8+Math.min(y,Math.max(0,Number.isFinite(pos.y)?pos.y*y:y))+'px';
+ host.style.right=host.style.bottom='auto';
+}
+function compact(){
+ ui('main').hidden=!!pos.fold;
+ fold.textContent=pos.fold?'+':'−';
+ fold.title=pos.fold?'Развернуть':'Свернуть';
+ fold.setAttribute('aria-label',fold.title);
+ place();
+}
+fold.onclick=()=>{if(armed)return;pos.fold=!pos.fold;compact();remember()};
+header.ondblclick=e=>{if(e.target!==fold&&e.target!==ui("#github")){pos={};compact();remember()}};
+header.onpointerdown=e=>{
+ if(e.target===ui("#github")||e.target===fold||e.button!==0||drag)return;
+ header.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,x:e.clientX-host.offsetLeft,y:e.clientY-host.offsetTop};
+};
+header.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return;
+ const ratio=(v,max)=>Math.max(0,Math.min(1,v/Math.max(1,max)));
+ pos.x=ratio(e.clientX-drag.x-8,innerWidth-host.offsetWidth-16);
+ pos.y=ratio(e.clientY-drag.y-8,innerHeight-host.offsetHeight-16);
+ place();
+};
+header.onlostpointercapture=()=>{drag=null;remember()};
+compact();
+new ResizeObserver(place).observe(host);
+addEventListener('resize',place);
 forecast.textContent=s.plan||'';
-const msg=t=>panel.querySelector('div').textContent=t;
-const nav=performance.getEntriesByType('navigation')[0];
-if(nav) panel.querySelector('small').textContent='До первого байта '+Math.round(nav.responseStart-nav.requestStart)+' мс';
+function msg(t){
+ const id=s.id||bossId(document.body.innerText);
+ const ledger='urfin.spent.'+id;
+ const spent=id?Math.max(Number(localStorage.getItem(ledger)||0),Number(sessionStorage.getItem(ledger)||0)):0;
+ ui('#boss').textContent=id?'БОСС '+id+' / 24':'БЮДЖЕТ НА БОССА';
+ ui('#spent').textContent=String(spent);
+ ui('#bar').style.width=Math.min(100,100*spent/Math.max(1,BOSS_BUDGET))+'%';
+ ui('#status').textContent=t;
+ ui('em').textContent=s.on?'● АКТИВЕН':armed?'ПУСК?':'ОЖИДАНИЕ';
+ startBtn.disabled=!!s.on;
+ if(!s.on&&pos.fold){pos.fold=false;compact()}
+}
 function stop(t='Остановлено'){
  forecast.textContent='';
  clearTimeout(job);busy=false;dealAt=waitSince=0;deadline=undefined;lastCard="";lastClick=0;s={};reset();msg(t);save();
 }
-const startBtn=panel.querySelector('button');
-let armed=false;
+
 function reset(){armed=false;startBtn.textContent='Пуск'}
 function guarded(fn){
  try{fn()}catch(e){
@@ -123,7 +217,7 @@ startBtn.addEventListener('click',e=>{
  s={on:true};save();run();
  });
 });
-panel.lastChild.addEventListener('click',()=>guarded(()=>stop()));
+ui('#stop').addEventListener('click',()=>guarded(()=>stop()));
 addEventListener('keydown',e=>{if(e.key==='Escape')stop()});
 addEventListener('pageshow',e=>{if(e.persisted)stop('Возврат по истории')});
 const clean=t=>t.replace(/\s+/g,' ').trim();
