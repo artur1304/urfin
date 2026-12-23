@@ -1,0 +1,57 @@
+name: Browser extensions
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Sign Firefox with Mozilla and publish a GitHub Release
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 build.py && node test-urfin.cjs && node test-invasion.cjs && node extension/check.cjs dist
+      - run: npx --yes web-ext@9 lint --self-hosted --source-dir dist/firefox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-packages
+          path: dist/*.zip
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 build.py
+      - name: Sign Firefox
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.WEB_EXT_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.WEB_EXT_API_SECRET }}
+        run: |
+          test -n "$WEB_EXT_API_KEY" && test -n "$WEB_EXT_API_SECRET" || exit 1
+          npx --yes web-ext@9 sign --channel=unlisted --source-dir dist/firefox --artifacts-dir signed --approval-timeout 900000
+      - run: |
+          cp signed/*.xpi dist/Urfin.xpi
+          python3 extension/updates.py dist/Urfin.xpi
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./dist/firefox/manifest.json').version")
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Urfin $version" --generate-notes --latest dist/Urfin.xpi dist/updates.json dist/*chromium*.zip dist/*safari*.zip
