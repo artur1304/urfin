@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Урфин · автономная версия
-// @version 0.20
+// @version 0.22
 // @updateURL none
 // @downloadURL none
 // @match https://elem.mobi/urfin/*
@@ -82,12 +82,19 @@ function planFight(samples,normal,auto,lag,id,spent,done,duration,checks=0){
  // Даже если времени мало, после серии остаётся попытка обычного боя.
  return best||{...single(fast?'auto':'normal'),risk:true};
 }
-const key='urfin20.v20', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+const key='urfin20.v22', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+let CLICK_MS=800;
+const clickKey='urfin.lastActionAt';
+function gameClick(link){
+ localStorage.setItem(clickKey,String(Date.now()));
+ link.click();
+}
 const fields=[
  ['За атаку',0,500],['На босса',0,999999],['Автобой в экономном режиме',0,500],
- ['Экономный режим с босса',1,25],['Обычный бой, с',1,300],['Проверка босса, с',1,3600]
+ ['Экономный режим с босса',1,25],['Обычный бой, с',1,300],['Проверка босса, с',1,3600],
+ ['Пауза с №8, мс',250,5000]
 ];
-const defaults=[MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC];
+const defaults=[MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC,CLICK_MS];
 const settingsKey='urfin.settings.public';
 function validate(values){
  if(!Array.isArray(values)||values.length!==fields.length)return 'Неверный формат настроек';
@@ -98,17 +105,21 @@ function validate(values){
  return '';
 }
 function applySettings(values){
- [MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC]=values;
+ [MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC,CLICK_MS]=values;
  ECON_AUTO=Math.min(ECON_AUTO,MAX_GOLD);
 }
 let prefs=defaults,invalidPrefs=false;
 try{
  const raw=localStorage.getItem(settingsKey);
  if(raw!==null)prefs=JSON.parse(raw);
+ if(Array.isArray(prefs)&&prefs.length===6){
+  prefs.push(CLICK_MS);
+  if(!validate(prefs))localStorage.setItem(settingsKey,JSON.stringify(prefs));
+ }
  if(validate(prefs))throw Error();
  applySettings(prefs);
 }catch{invalidPrefs=true;prefs=defaults}
-let dealAt=0, waitSince=0;
+let dealAt=0, waitSince=0, throttleAt=null;
 let s=read(), busy=false, job, deadline, lastCard='', lastClick=0;
 const save=()=>sessionStorage.setItem(key,JSON.stringify(s));
 const host=document.createElement('aside');
@@ -163,7 +174,7 @@ kbd{border:1px solid #505561;border-radius:4px;padding:1px 4px;margin-left:5px}
 <section>
 <header title="Перетащи панель · двойной щелчок вернёт её в угол">
 <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
-<strong>УРФИН</strong><small>v0.20</small><em></em>
+<strong>УРФИН</strong><small>v0.22</small><em></em>
 <a id="github" href="https://github.com/artur1304/urfin" target="_blank" rel="noopener noreferrer" aria-label="GitHub Урфина" title="Открыть GitHub">
 <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" style="pointer-events:none"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
 <button id="fold" type="button">−</button>
@@ -312,7 +323,7 @@ const visible=a=>a.getClientRects().length&&getComputedStyle(a).visibility==='vi
 const later=(t,ms=150)=>{msg(t);clearTimeout(job);job=setTimeout(run,ms)};
 function click(a){
  if(!visible(a)||!read().on||a.origin!==location.origin||!a.pathname.startsWith('/urfin/')||a.search||a.hash||a.target)return stop('Ссылка не проверена');
- busy=true;save();forecast.textContent=s.plan||'';msg(label(a)||'Карта');a.click();
+ busy=true;save();forecast.textContent=s.plan||'';msg(label(a)||'Карта');gameClick(a);
  job=setTimeout(()=>stop('Нет перехода. Проверь страницу'),12000);
 }
 function bossSeconds(str){
@@ -347,10 +358,37 @@ function step(){
  const links=[...document.querySelectorAll('a[href]')].filter(visible);
  const find=(path,name)=>links.find(a=>a.pathname===path&&label(a)===name);
  const body=clean(document.body.innerText);
+ const throttle=document.querySelector('#thtm');
+ const gate=document.querySelector('#gotomainpage_btn');
+ if(gate||throttle){
+  if(s.pending||links.some(a=>label(a)==='Да!'))return stop('Ограничение при оплате · проверь бой');
+  if(s.throttleRetried)return stop('Повторное ограничение · увеличь паузу в настройках');
+  throttleAt??=t;
+  const elapsed=t-throttleAt;
+  const value=throttle?.textContent.trim()||'';
+  if(elapsed>60000)return stop('Проверь страницу ограничения');
+  if(elapsed<15000||value&&value!=='0')
+   return later('Пауза игры · '+Math.max(Math.ceil((15000-elapsed)/1000),Number(value)||0)+' с',500);
+  const refresh=gate?.querySelector('a[href]');
+  if(!refresh||!visible(refresh))return later('Жду кнопку обновления',500);
+  if(label(refresh)!=='Обновить'||refresh.pathname!=='/urfin/battle/')
+   return stop('Неизвестная кнопка после паузы');
+  s.throttleRetried=true;
+  return click(refresh);
+ }
+ throttleAt=null;
+ delete s.throttleRetried;
  const ids=new Set([...document.querySelectorAll('.end > .txt.c_99')]
   .filter(a=>a.getClientRects().length).map(a=>bossId(label(a))).filter(Boolean));
  if(ids.size>1)return stop('Несколько номеров босса');
  const id=[...ids][0]||bossId(body);
+ if(id&&s.pending&&id!==s.pending.id)return stop('Проверь смену босса');
+ // Ждём до выбора действия и резервирования золота. После паузы заново читаем страницу.
+ if(Number(id||s.id)>=8){
+  const elapsed=t-Number(localStorage.getItem(clickKey)??-Infinity);
+  if(elapsed>=0&&elapsed<CLICK_MS)
+   return later('Пауза · '+(CLICK_MS-elapsed)+' мс',CLICK_MS-elapsed);
+ }
  const invasion=document.querySelector('#time_till_next_invasion');
  const ended=/Армии Урфина разбиты/i.test(body);
  if(!id&&(ended||invasion?.getClientRects().length||s.between&&!document.querySelector('#time_till_boss_gen'))){
@@ -479,7 +517,7 @@ function step(){
   }
   delete s.dealRefreshed;
   if(card.origin!==location.origin||card.target||card.search||card.hash)return stop('Проверь карту');
-  s.started=true;save();lastCard=card.href;lastClick=t;msg('Разыгрываю карту');card.click();return later('Жду ход',230);
+  s.started=true;save();lastCard=card.href;lastClick=t;msg('Разыгрываю карту');gameClick(card);return later('Жду ход',230);
  }
  if(!id)return stop('Не вижу номер босса');
  function watchBoss(){

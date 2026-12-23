@@ -5,12 +5,12 @@ const nodes={'#status':message};
 const el={style:{},offsetWidth:312,offsetHeight:220,offsetLeft:0,offsetTop:0,attachShadow(){return this},
  querySelector:q=>nodes[q]??={style:{},setAttribute(){},setPointerCapture(){},addEventListener(){}}};
 const body={append(){},innerText:'Армии Урфина разбиты! До нашествия'};
-const store={'urfin20.v20':'{"on":true,"id":"24","watch":true}','urfin.spent.24':'80'};
-let hpBox=null,links=[],clicks=0;
+const store={'urfin20.v22':'{"on":true,"id":"24","watch":true}','urfin.spent.24':'80'};
+let gate=null,throttle=null,battle=false,hpBox=null,links=[],clicks=0;
 const shared={};
 const link=(innerText,pathname)=>({innerText,pathname,origin:'mock',getClientRects:()=>[1],closest:()=>null,querySelector:()=>innerText==='Напасть'?null:true,click:()=>clicks++});
 const load=()=>vm.runInNewContext(code,{innerWidth:900,innerHeight:700,ResizeObserver:class{observe(){}},Date:{now:()=>t},performance:{getEntriesByType:()=>[]},
- document:{body,createElement:()=>el,querySelectorAll:q=>q==='a[href]'?links:[],querySelector:q=>q==='#time_till_next_invasion'?timer:q.includes('.rmsg')?hpBox:null},
+ document:{body,createElement:()=>el,querySelectorAll:q=>q==='a[href]'?links:[],querySelector:q=>q==='#thtm'?throttle:q==='#gotomainpage_btn'?gate:q==='.fp_enemy'?battle:q==='#time_till_next_invasion'?timer:q.includes('.rmsg')?hpBox:null},
  sessionStorage:{setItem:(k,v)=>store[k]=v,getItem:k=>store[k]??null,removeItem:k=>delete store[k]},
  addEventListener(){},setTimeout:f=>tick=f,clearTimeout(){},navigator:{locks:{request:(key,fn)=>{fn();return Promise.resolve()}}},
  localStorage:{getItem:k=>shared[k]??null,setItem:(k,v)=>shared[k]=v,removeItem:k=>delete shared[k]},
@@ -18,12 +18,12 @@ const load=()=>vm.runInNewContext(code,{innerWidth:900,innerHeight:700,ResizeObs
 load();assert.match(message.textContent,/34 м 11 с/);assert.equal(store['urfin.spent.24'],undefined);
 t+=2050000;timer.innerText='1 с';tick();assert.equal(url,undefined);
 t+=1000;timer=null;tick();assert.equal(url,'/urfin/');
-body.innerText='Босс 1 из 24';load();assert.equal(JSON.parse(store['urfin20.v20']).id,'1');
+body.innerText='Босс 1 из 24';load();assert.equal(JSON.parse(store['urfin20.v22']).id,'1');
 body.innerText='Неизвестная страница';load();assert.equal(message.textContent,'Не вижу номер босса');
 console.log('OK');
-const state=()=>JSON.parse(store['urfin20.v20']);
+const state=()=>JSON.parse(store['urfin20.v22']);
 function page(text,anchors=[],data){
- if(data)store['urfin20.v20']=JSON.stringify({on:true,...data});
+ if(data)store['urfin20.v22']=JSON.stringify({on:true,...data});
  links=anchors;body.innerText=text;load();
 }
 const seven='Босс 7 из 24 ';
@@ -88,3 +88,52 @@ nodes['#cancel'].onclick();nodes['#settings'].onclick();assert.equal(nodes['#opt
 nodes['#opt0'].value='0';nodes['#save'].onclick();
 page(seven,[start],{id:'7'});assert(!state().pending);
 console.log('Settings OK');
+
+const eight='Босс 8 из 24 ';
+const cfg=Object.keys(shared).find(k=>k.startsWith('urfin.settings.'));
+shared[cfg]=JSON.stringify([20,60,20,7,50,5]);
+t+=5000;
+page(eight,[start],{id:'8'});
+assert.equal(JSON.parse(shared[cfg])[6],800);
+const firstClicks=clicks;
+t+=150;
+page(eight+'Потратить 10, чтобы напасть сейчас?',[yes]);
+assert.match(message.textContent,/650 мс/);
+assert.equal(clicks,firstClicks);
+assert.equal(shared['urfin.spent.8'],undefined);
+t+=650;tick();
+assert.equal(clicks,firstClicks+1);
+assert.equal(shared['urfin.spent.8'],'10');
+t+=100;page('Результаты',[next]);
+assert.match(message.textContent,/700 мс/);
+nodes['#settings'].onclick();t+=700;tick();assert.equal(clicks,firstClicks+1);
+nodes['#opt6'].value='1200';nodes['#save'].onclick();
+t+=3000;page(seven,[start],{id:'7'});
+page(seven+'Потратить 10, чтобы напасть сейчас?',[yes]);
+assert.equal(clicks,firstClicks+3);
+t+=100;page(eight,[start],{id:'8'});
+assert.match(message.textContent,/1100 мс/);
+console.log('Cooldown OK');
+
+battle=true;t+=2000;
+const card=n=>({...link('', '/urfin/battle/attack0/'+n+'/'),matches:()=>true,href:'mock'+n});
+const cardsBefore=clicks;
+page('Бой',[card(1)],{id:'8'});assert.equal(clicks,cardsBefore+1);
+t+=230;links=[card(2)];tick();assert.equal(clicks,cardsBefore+1);
+t+=970;tick();assert.equal(clicks,cardsBefore+2);
+console.log('Cards OK');
+
+const refresh=link('Обновить','/urfin/battle/');
+let shown=false;
+refresh.getClientRects=()=>shown?[1]:[];
+gate={querySelector:()=>refresh};throttle={textContent:'15'};
+const count=clicks;
+t+=3000;page('Пауза',[refresh],{id:'8',started:true});
+assert.match(message.textContent,/15 с/);
+t+=14999;throttle.textContent='0';tick();assert.equal(clicks,count);
+t+=1;tick();assert.equal(clicks,count);
+shown=true;t+=500;tick();assert.equal(clicks,count+1);
+page('Пауза',[refresh]);assert(!state().on);
+page('Пауза',[refresh],{id:'8',pending:{id:'8'}});assert(!state().on);
+assert.equal(clicks,count+1);
+console.log('Throttle OK');

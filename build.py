@@ -4,7 +4,7 @@ import ast,html,json, zipfile, zlib, struct, math, sys
 root=Path(__file__).resolve().parent
 source=root/'extension'
 out=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else root/'dist'
-version='0.21'
+version='0.22'
 local='--local' in sys.argv[2:]
 def icon(n):
  def chunk(t,d):
@@ -52,7 +52,7 @@ const header=ui''')
   script=script.replace("const settingsKey='urfin.settings.public';","const settingsKey=localStorage.getItem('urfin.settings.local')!==null?'urfin.settings.local':'urfin.settings.public';")
  script=script.replace('const host=document.createElement',"""if(localStorage.getItem(settingsKey)===null&&!invalidPrefs)localStorage.setItem(settingsKey,JSON.stringify(prefs));
 const host=document.createElement""")
- script=script.replace('urfin20.v20','urfin.extension.v21').replace('v0.20','v'+version)
+ script=script.replace('urfin20.v22','urfin.extension.v22').replace('v0.22','v'+version)
  script=script.replace("startBtn.addEventListener('click',e=>{","startBtn.addEventListener('click',e=>{\n if(!e.isTrusted)return;")
  script=script.replace('if(invalidPrefs)stop(', (source/'bridge.js').read_text()+'\nif(invalidPrefs)stop(')
  assert script.count('onMessage.addListener')==1
