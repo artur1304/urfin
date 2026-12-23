@@ -12,7 +12,7 @@ for(const target of ['chromium','firefox','safari']){
  const harness=fs.readFileSync('test-invasion.cjs','utf8')
  .replace(/^const code=.*$/m,'const code=extensionCode;')
  .replace('4 авто',code.includes('BOSS_BUDGET = 60')?'3 авто':'4 авто')
- .replaceAll('urfin20.v20','urfin.extension.v21')
+ .replaceAll('urfin20.v22','urfin.extension.v22')
  .replace('code,{innerWidth','code,{browser:api,innerWidth')
  .replace('document:{body','document:{getElementById:()=>null,body');
  const nodes=Function('require','extensionCode','api',harness+'\nreturn nodes')(require,code,api);
