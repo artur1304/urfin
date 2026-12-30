@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name Урфин · автономная версия
-// @version 0.22
+// @version 0.23
 // @updateURL none
 // @downloadURL none
 // @match https://elem.mobi/urfin/*
@@ -82,8 +82,8 @@ function planFight(samples,normal,auto,lag,id,spent,done,duration,checks=0){
  // Даже если времени мало, после серии остаётся попытка обычного боя.
  return best||{...single(fast?'auto':'normal'),risk:true};
 }
-const key='urfin20.v22', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
-let CLICK_MS=800;
+const key='urfin20.v23', now=Date.now(), read=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+let CLICK_MS=800,TURBO=0;
 const clickKey='urfin.lastActionAt';
 function gameClick(link){
  localStorage.setItem(clickKey,String(Date.now()));
@@ -94,10 +94,10 @@ const fields=[
  ['Экономный режим с босса',1,25],['Обычный бой, с',1,300],['Проверка босса, с',1,3600],
  ['Пауза с №8, мс',250,5000]
 ];
-const defaults=[MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC,CLICK_MS];
+const defaults=[MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC,CLICK_MS,TURBO];
 const settingsKey='urfin.settings.public';
 function validate(values){
- if(!Array.isArray(values)||values.length!==fields.length)return 'Неверный формат настроек';
+ if(!Array.isArray(values)||values.length!==fields.length+1||![0,1].includes(values[7]))return 'Неверный формат настроек';
  for(const [i,[name,min,max]] of fields.entries()){
   if(!Number.isSafeInteger(values[i])||values[i]<min||values[i]>max)
    return name+' · целое число от '+min+' до '+max;
@@ -105,15 +105,16 @@ function validate(values){
  return '';
 }
 function applySettings(values){
- [MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC,CLICK_MS]=values;
+ [MAX_GOLD,BOSS_BUDGET,ECON_AUTO,ECON_FROM,MIN_BOSS_SEC,CHECK_SEC,CLICK_MS,TURBO]=values;
  ECON_AUTO=Math.min(ECON_AUTO,MAX_GOLD);
 }
 let prefs=defaults,invalidPrefs=false;
 try{
  const raw=localStorage.getItem(settingsKey);
  if(raw!==null)prefs=JSON.parse(raw);
- if(Array.isArray(prefs)&&prefs.length===6){
-  prefs.push(CLICK_MS);
+ if(Array.isArray(prefs)&&[6,7].includes(prefs.length)){
+  if(prefs.length===6)prefs.push(CLICK_MS);
+  prefs.push(0);
   if(!validate(prefs))localStorage.setItem(settingsKey,JSON.stringify(prefs));
  }
  if(validate(prefs))throw Error();
@@ -163,6 +164,7 @@ kbd{border:1px solid #505561;border-radius:4px;padding:1px 4px;margin-left:5px}
 #editor{padding:0 15px 14px}
 #editor label{display:flex;align-items:center;justify-content:space-between;gap:8px;letter-spacing:0;font:500 13px system-ui;color:#e3e7f0;margin:7px 0}
 #editor input{color:var(--lime);background:#090c11;border:1px solid #383f49;border-radius:6px;font:600 14px monospace;width:80px;padding:6px;text-align:right}
+#editor #turbo{width:18px;height:18px;accent-color:var(--lime)}
 #editor input:focus{outline:1px solid var(--lime)}
 #editor h4{margin:14px 0 6px;font:700 11px system-ui;letter-spacing:1px;color:#aab4c4}
 #editor button{padding:9px 11px}
@@ -174,7 +176,7 @@ kbd{border:1px solid #505561;border-radius:4px;padding:1px 4px;margin-left:5px}
 <section>
 <header title="Перетащи панель · двойной щелчок вернёт её в угол">
 <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
-<strong>УРФИН</strong><small>v0.22</small><em></em>
+<strong>УРФИН</strong><small>v0.23</small><em></em>
 <a id="github" href="https://github.com/artur1304/urfin" target="_blank" rel="noopener noreferrer" aria-label="GitHub Урфина" title="Открыть GitHub">
 <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" style="pointer-events:none"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
 <button id="fold" type="button">−</button>
@@ -189,6 +191,8 @@ kbd{border:1px solid #505561;border-radius:4px;padding:1px 4px;margin-left:5px}
 ${fields.map(([name,min,max],i)=>(i===0?'<h4>ЛИМИТЫ · ЗОЛОТО</h4>':i===3?'<small>0 — без трат. Автобой ограничен ценой атаки.</small><h4>ТАКТИКА</h4>':'')+
  '<label>'+name+'<input id="opt'+i+'" type="number" inputmode="numeric" min="'+min+'" max="'+max+'" step="1"></label>').join('')}
 <small>1 — экономия с начала, 25 — только автобой.</small>
+<label>Турбоавтобой №1–6<input type="checkbox" id="turbo"></label>
+<small>Два подтверждения. Возможны две оплаты и пауза 15 с. Резерв на обе атаки сохраняется до конца босса.</small>
 <button id="defaults">По умолчанию</button><div id="notice" role="alert"></div>
 <div class="row"><button id="cancel">Отмена</button><button id="save">Сохранить</button></div>
 </div>
@@ -261,7 +265,8 @@ function guarded(fn){
 }
 const editor=ui('#editor');
 function fill(values){
- values.forEach((v,i)=>ui('#opt'+i).value=String(v));
+ ui('#turbo').checked=!!values[7];
+ values.slice(0,7).forEach((v,i)=>ui('#opt'+i).value=String(v));
  ui('#notice').textContent='';
 }
 function edit(open){
@@ -283,6 +288,7 @@ ui('#save').onclick=()=>{
   const raw=ui('#opt'+i).value.trim();
   return /^\d+$/.test(raw)?Number(raw):NaN;
  });
+ values.push(Number(ui('#turbo').checked));
  const error=validate(values);
  if(error){ui('#notice').textContent=error;return}
  values[2]=Math.min(values[0],values[2]);
@@ -321,9 +327,14 @@ const clean=t=>t.replace(/\s+/g,' ').trim();
 const label=a=>clean(a.innerText);
 const visible=a=>a.getClientRects().length&&getComputedStyle(a).visibility==='visible'&&getComputedStyle(a).pointerEvents!=='none'&&!a.closest('.chide2,[hidden],[inert]');
 const later=(t,ms=150)=>{msg(t);clearTimeout(job);job=setTimeout(run,ms)};
-function click(a){
+function click(a,twice=false){
  if(!visible(a)||!read().on||a.origin!==location.origin||!a.pathname.startsWith('/urfin/')||a.search||a.hash||a.target)return stop('Ссылка не проверена');
+ const confirmedHref=a.href;
  busy=true;save();forecast.textContent=s.plan||'';msg(label(a)||'Карта');gameClick(a);
+ // Оба клика в одном проходе под блокировкой бюджета. Не повторять по таймеру.
+ if(twice&&read().on&&a.isConnected&&visible(a)&&a.href===confirmedHref&&
+    !document.hidden&&!document.querySelector('#thtm')&&!document.querySelector('#gotomainpage_btn'))
+  gameClick(a);
  job=setTimeout(()=>stop('Нет перехода. Проверь страницу'),12000);
 }
 function bossSeconds(str){
@@ -473,10 +484,17 @@ function step(){
   }else if(!/^\/urfin\/start\/(?:[\w-]+\/)?confirmed\/$/.test(path))
    return stop('Обычный бой · другая ссылка «Да!»');
   // Резервируем до перехода, даже если ответ сервера потеряется.
-  localStorage.setItem(ledger,String(spent+p.cost));
+  const n=p.done;
+  const twice=TURBO===1 && +id>=1 && +id<=6 && p.verb==='пройти' &&
+   path===p.path+'confirmed/' && Number.isSafeInteger(n) && n>=0 && n<45 &&
+   tariff(n+1)[1]===p.cost && tariff(n+2)[1]===p.cost &&
+   permitted(id,p.verb,p.cost,spent+p.cost);
+  const reserve=p.cost*(twice?2:1);
+  if(twice)s.plan='Турбо · резерв '+reserve+' · '+(spent+reserve)+'/'+BOSS_BUDGET;
+  localStorage.setItem(ledger,String(spent+reserve));
   if(p.verb==='напасть')s.manualAt=p.time;
   s.attempts=(s.attempts||0)+1;
-  delete s.pending;return click(yes[0]);
+  delete s.pending;return click(yes[0],twice);
  }
  if(links.some(a=>label(a)==='Да!'))return stop('Чужое подтверждение');
  const next=find('/urfin/','Далее');
@@ -545,7 +563,7 @@ function step(){
  }
  function buy(a,cost,verb){
   if(!permitted(id,verb,cost,spent))return stop('Цена вне лимита или не видна');
-  s.pending={cost,verb,id,time:t,path:a.pathname};s.started=true;click(a);
+  s.pending={cost,verb,id,time:t,path:a.pathname,done:previous||free?done:null};s.started=true;click(a);
  }
  const start=links.find(a=>a.pathname==='/urfin/start/'&&/^Напасть(?: сразу за|$)/.test(label(a)));
  const c=auto?price(auto,/^Пройти сразу за\s*(\d+)$/):NaN;

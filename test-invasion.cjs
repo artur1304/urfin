@@ -5,10 +5,10 @@ const nodes={'#status':message};
 const el={style:{},offsetWidth:312,offsetHeight:220,offsetLeft:0,offsetTop:0,attachShadow(){return this},
  querySelector:q=>nodes[q]??={style:{},setAttribute(){},setPointerCapture(){},addEventListener(){}}};
 const body={append(){},innerText:'Армии Урфина разбиты! До нашествия'};
-const store={'urfin20.v22':'{"on":true,"id":"24","watch":true}','urfin.spent.24':'80'};
+const store={'urfin20.v23':'{"on":true,"id":"24","watch":true}','urfin.spent.24':'80'};
 let gate=null,throttle=null,battle=false,hpBox=null,links=[],clicks=0;
 const shared={};
-const link=(innerText,pathname)=>({innerText,pathname,origin:'mock',getClientRects:()=>[1],closest:()=>null,querySelector:()=>innerText==='Напасть'?null:true,click:()=>clicks++});
+const link=(innerText,pathname)=>({innerText,pathname,origin:'mock',getClientRects:()=>[1],closest:()=>null,matches:()=>false,querySelector:()=>innerText==='Напасть'?null:true,click:()=>clicks++});
 const load=()=>vm.runInNewContext(code,{innerWidth:900,innerHeight:700,ResizeObserver:class{observe(){}},Date:{now:()=>t},performance:{getEntriesByType:()=>[]},
  document:{body,createElement:()=>el,querySelectorAll:q=>q==='a[href]'?links:[],querySelector:q=>q==='#thtm'?throttle:q==='#gotomainpage_btn'?gate:q==='.fp_enemy'?battle:q==='#time_till_next_invasion'?timer:q.includes('.rmsg')?hpBox:null},
  sessionStorage:{setItem:(k,v)=>store[k]=v,getItem:k=>store[k]??null,removeItem:k=>delete store[k]},
@@ -18,12 +18,12 @@ const load=()=>vm.runInNewContext(code,{innerWidth:900,innerHeight:700,ResizeObs
 load();assert.match(message.textContent,/34 м 11 с/);assert.equal(store['urfin.spent.24'],undefined);
 t+=2050000;timer.innerText='1 с';tick();assert.equal(url,undefined);
 t+=1000;timer=null;tick();assert.equal(url,'/urfin/');
-body.innerText='Босс 1 из 24';load();assert.equal(JSON.parse(store['urfin20.v22']).id,'1');
+body.innerText='Босс 1 из 24';load();assert.equal(JSON.parse(store['urfin20.v23']).id,'1');
 body.innerText='Неизвестная страница';load();assert.equal(message.textContent,'Не вижу номер босса');
 console.log('OK');
-const state=()=>JSON.parse(store['urfin20.v22']);
+const state=()=>JSON.parse(store['urfin20.v23']);
 function page(text,anchors=[],data){
- if(data)store['urfin20.v22']=JSON.stringify({on:true,...data});
+ if(data)store['urfin20.v23']=JSON.stringify({on:true,...data});
  links=anchors;body.innerText=text;load();
 }
 const seven='Босс 7 из 24 ';
@@ -137,3 +137,40 @@ page('Пауза',[refresh]);assert(!state().on);
 page('Пауза',[refresh],{id:'8',pending:{id:'8'}});assert(!state().on);
 assert.equal(clicks,count+1);
 console.log('Throttle OK');
+
+gate=throttle=null;
+function turboTest(id,done,spent,expected,enabled=true,cost=10){
+ const num=String(id), ledger='urfin.spent.'+num;
+ shared[ledger]=String(spent);
+ shared[cfg]=JSON.stringify([20,60,20,7,50,5,800,+enabled]);
+ const a=link('Да!','/urfin/auto/code/confirmed/');
+ a.isConnected=true;a.href='mock'+a.pathname;
+ const before=clicks;
+ page('Босс '+id+' из 24 Потратить '+cost+', чтобы пройти сейчас?',[a],
+  {id:num,pending:{id:num,cost,time:t,verb:'пройти',path:'/urfin/auto/code/',done}});
+ assert.equal(clicks-before,expected);
+ assert.equal(+shared[ledger],spent+expected*cost);
+}
+turboTest(1,0,0,2);
+turboTest(6,1,40,2);
+turboTest(7,1,0,1);
+turboTest(1,0,0,1,false);
+turboTest(1,0,50,1);
+turboTest(1,0,60,0);
+turboTest(1,2,0,1);
+turboTest(1,null,0,1);
+turboTest(6,3,0,2,true,20);
+turboTest(6,5,0,1,true,20);
+shared[cfg]=JSON.stringify([20,60,20,7,50,5,800]);
+page('Босс 1 из 24',[],{id:'1'});
+nodes['#settings'].onclick();assert.equal(nodes['#turbo'].checked,false);
+nodes['#turbo'].checked=true;nodes['#save'].onclick();assert.equal(JSON.parse(shared[cfg])[7],1);
+nodes['#settings'].onclick();nodes['#defaults'].onclick();assert.equal(nodes['#turbo'].checked,false);
+console.log('Turbo OK');
+battle=false;shared['urfin.spent.2']='0';
+const turboBefore=clicks;
+page('Босс 2 из 24 Вы нападали 1 раз',[link('Пройти сразу за 10','/urfin/auto/code/')],{id:'2'});
+assert.equal(state().pending.done,1);
+const confirmation=Object.assign(link('Да!','/urfin/auto/code/confirmed/'),{isConnected:true,href:'mock/urfin/auto/code/confirmed/'});
+page('Босс 2 из 24 Потратить 10, чтобы пройти сейчас?',[confirmation]);
+assert.equal(clicks-turboBefore,3);assert.equal(shared['urfin.spent.2'],'20');assert(!state().pending);
